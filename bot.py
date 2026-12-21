@@ -21,29 +21,51 @@ from pipecat.services.plivo.tts import PlivoTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
+from pipecat.transcriptions.language import Language
 
 load_dotenv(override=True)
 
 
 async def run_bot(transport: BaseTransport, handle_sigint: bool):
+    bot_language = os.getenv("BOT_LANGUAGE", "en")
+
+    if bot_language == "te":
+        instruction = (
+            "You are a friendly assistant on a phone call. "
+            "Always reply only in Telugu, written in Telugu script. "
+            "Keep replies short and conversational. Avoid special characters or formatting. "
+            "Begin by saying: 'నమస్కారం! ఇది ప్లివో చాట్‌బాట్ డెమో నుండి వచ్చిన ఆటోమేటెడ్ కాల్.'"
+        )
+        stt_settings = DeepgramSTTService.Settings(language=Language.TE)
+        tts_settings = PlivoTTSService.Settings(
+            voice="v2jq1LG20JPbAVrlTWmZ",  # Abhiram, Telugu
+            language=Language.TE,
+        )
+    else:
+        instruction = (
+            "You are a friendly assistant. "
+            "Your responses will be read aloud, so keep them concise and conversational. "
+            "Avoid special characters or formatting. "
+            "Begin by saying: 'Hello! This is an automated call from our Plivo chatbot demo.' "
+        )
+        stt_settings = None
+        tts_settings = None
+
     llm = GroqLLMService(
         api_key=os.getenv("GROQ_API_KEY"),
-        settings=GroqLLMService.Settings(
-            system_instruction=(
-                "You are a friendly assistant. "
-                "Your responses will be read aloud, so keep them concise and conversational. "
-                "Avoid special characters or formatting. "
-                "Begin by saying: 'Hello! This is an automated call from our Plivo chatbot demo.' "
-            ),
-        ),
+        settings=GroqLLMService.Settings(system_instruction=instruction),
     )
 
-    stt = DeepgramSTTService(api_key=os.getenv("DEEPGRAM_API_KEY"))
+    stt = DeepgramSTTService(
+        api_key=os.getenv("DEEPGRAM_API_KEY"),
+        settings=stt_settings,
+    )
 
     tts = PlivoTTSService(
         auth_id=os.getenv("PLIVO_AUTH_ID"),
         auth_token=os.getenv("PLIVO_AUTH_TOKEN"),
-    )
+        settings=tts_settings,
+    )   
 
     context = LLMContext()
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(context)
