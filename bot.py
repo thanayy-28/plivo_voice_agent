@@ -21,7 +21,9 @@ from pipecat.services.plivo.tts import PlivoTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
-from pipecat.transcriptions.language import Language
+from pipecat.transcriptions.language import Language #for adding other languages
+from pipecat.adapters.schemas.function_schema import FunctionSchema #for call handoff
+from pipecat.services.llm_service import FunctionCallParams #also for call handoff
 
 load_dotenv(override=True)
 
@@ -50,6 +52,11 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         )
         stt_settings = None
         tts_settings = None
+    
+    instruction += (
+        " If the caller asks to speak to any actual human, "
+        "call the transfer_to_human function and inform them that the connection is in progress."
+    )
 
     llm = GroqLLMService(
         api_key=os.getenv("GROQ_API_KEY"),
@@ -67,7 +74,23 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         settings=tts_settings,
     )   
 
-    context = LLMContext()
+    async def transfer_to_human(params: FunctionCallParams):
+        logger.info(">>> HANDOFF REQUESTED by caller")
+        #the actual handoff (Dial / Transfer API / MultiPartyCall) goes here
+        await params.result_callback({"status": "connecting the caller to a human agent now"})
+
+    transfer_tool = FunctionSchema(
+        name="transfer_to_human",
+        description=(
+            "Transfer the call to a human agent. Use this when the caller asks to talk to "
+            "a person, a human, an agent or a representative."
+        ),
+        properties={},
+        required=[],
+        handler=transfer_to_human,
+    )
+
+    context = LLMContext(tools=[transfer_tool])
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(context)
 
     pipeline = Pipeline(
