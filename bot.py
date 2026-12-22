@@ -5,6 +5,8 @@
 #
 
 import os
+import asyncio
+import aiohttp
 
 from dotenv import load_dotenv
 from loguru import logger
@@ -31,8 +33,24 @@ from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPI
 
 load_dotenv(override=True)
 
+async def transfer_call(call_id: str):
+    """Plivo Transfer API: move the live A-leg to the XML at /human."""
+    auth_id = os.getenv("PLIVO_AUTH_ID")
+    auth_token = os.getenv("PLIVO_AUTH_TOKEN")
+    url = f"https://api.plivo.com/v1/Account/{auth_id}/Call/{call_id}/"
+    data = {
+        "legs": "aleg",
+        "aleg_url": f"{os.getenv('PUBLIC_URL')}/human",
+        "aleg_method": "POST",
+    }
+    logger.info(f">>> Sending Transfer API with aleg_url = {data['aleg_url']}")
+    async with aiohttp.ClientSession() as session:
+        
+        async with session.post(url, json=data, auth=aiohttp.BasicAuth(auth_id, auth_token)) as resp:
+            logger.info(f">>> Transfer API response: {resp.status} {await resp.text()}")
 
-async def run_bot(transport: BaseTransport, handle_sigint: bool):
+
+async def run_bot(transport: BaseTransport, handle_sigint: bool, call_id: str):
     bot_language = os.getenv("BOT_LANGUAGE", "en")
 
     if bot_language == "te":
@@ -112,6 +130,14 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         if method == "dial":
             logger.info(">>> HANDOFF via new Dial: ending the stream so Plivo runs the Dial")
             await worker.queue_frame(EndFrame())
+        elif method == "transfer":
+            await asyncio.sleep(4)  # let "connecting you" finish playing
+            logger.info(f">>> HANDOFF via Transfer API for call {call_id}")
+            await transfer_call(call_id)
+            logger.info(">>> Ending the stream so Plivo runs the transferred XML")
+            await worker.queue_frame(EndFrame())
+            
+            
     transfer_tool = FunctionSchema(
         name="transfer_to_human",
         description=(
@@ -186,7 +212,7 @@ async def bot(runner_args: RunnerArguments):
         ),
     )
 
-    await run_bot(transport, runner_args.handle_sigint)
+    await run_bot(transport, runner_args.handle_sigint, call_data["call_id"])
 
 
 if __name__ == "__main__":

@@ -255,6 +255,19 @@ async def get_answer_xml(
     except Exception as e:
         print(f"Error generating answer XML: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate XML: {str(e)}")
+    
+
+@app.api_route("/human", methods=["GET", "POST"])
+async def human():
+    """XML that connects the caller to the human. Used by the Transfer API handoff."""
+    print("Serving /human XML: dialing the human agent")
+    xml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+    <Dial callerId="{os.getenv('PLIVO_PHONE_NUMBER')}">
+        <Number>{os.getenv('HUMAN_NUMBER')}</Number>
+    </Dial>
+</Response>"""
+    return HTMLResponse(content=xml_content, media_type="application/xml")
 
 
 @app.websocket("/ws")
