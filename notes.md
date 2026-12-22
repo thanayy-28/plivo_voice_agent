@@ -3,7 +3,7 @@ Tested it on 21/12/26 at 18:05pm and it worked successfully.
 Call UUID: d8dc8ef4-6834-42e5-920d-22f81898b800
 
 
-Call handoff by <Dial>:
+Call handoff by Dial:
 Test call:
 
 | | A-leg (caller-me) | B-leg (human) |
@@ -32,6 +32,23 @@ Test call:
 - Number of legs: 2
 - Entities on the line: Caller and Human (since the bot leaves when stream ends)(same as Dial method)
 - Caller wait time: 1 s
+
+
+
+Call handoff by MPC:
+Test call:
+
+| | A-leg (caller-me) | Human agent leg | Other records(possible through mpc) |
+|---|---|---|---|
+| Call UUID | 8e4b0231-28e7-4bcb-ac3c-65f3b5a7671a | 35f04b8f-7d88-4913-9dc4-7434b4bef623 | ... |
+| Duration | 2m 42s | 2m 9s | ... |
+| Hangup cause | Normal Hangup | Multi Party Call Ended | ... |
+| Hangup source | Callee | API Request | ... |
+
+- Number of legs: 2 (could be more with MPC)
+- Entities on the line: Caller and Human (since the bot leaves, but bot can be programmed to stay in MPC method)
+- Caller wait time: 5 s
+
 
 
 

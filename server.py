@@ -269,6 +269,17 @@ async def human():
 </Response>"""
     return HTMLResponse(content=xml_content, media_type="application/xml")
 
+@app.api_route("/mpc", methods=["GET", "POST"])
+async def mpc(request: Request):
+    """XML that puts the customer into a MultiPartyCall room."""
+    room = request.query_params.get("room", "handoff-room")
+    print(f"Serving /mpc XML: customer joins room {room}")
+    xml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+    <MultiPartyCall role="customer" endMpcOnExit="true">{room}</MultiPartyCall>
+</Response>"""
+    return HTMLResponse(content=xml_content, media_type="application/xml")
+
 
 @app.websocket("/ws")
 async def websocket_endpoint(

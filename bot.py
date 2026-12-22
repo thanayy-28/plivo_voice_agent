@@ -156,9 +156,9 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool, call_id: str):
             room = f"handoff-{call_id}"
             logger.info(f">>> HANDOFF via MultiPartyCall, room {room}")
             await transfer_call(call_id, f"/mpc?room={room}")
-            await worker.queue_frame(EndFrame())
-            await asyncio.sleep(2)  # give the customer a moment to enter the room
             await add_human_to_mpc(room)
+            logger.info(">>> Human added; ending the stream so the customer enters the room")
+            await worker.queue_frame(EndFrame())
             
             
     transfer_tool = FunctionSchema(
