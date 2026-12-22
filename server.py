@@ -234,12 +234,20 @@ async def get_answer_xml(
         else:
             ws_url = base_ws_url
 
+         # Handoff XML that runs after the stream ends (keepCallAlive="true")
+        handoff_xml = ""
+        if os.getenv("HANDOFF_METHOD", "dial") == "dial":
+            handoff_xml = f"""
+    <Dial callerId="{os.getenv('PLIVO_PHONE_NUMBER')}">
+        <Number>{os.getenv('HUMAN_NUMBER')}</Number>
+    </Dial>"""
+
         # Generate XML response for Plivo
         xml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
         {ws_url}
-    </Stream>
+    </Stream>{handoff_xml}
 </Response>"""
 
         return HTMLResponse(content=xml_content, media_type="application/xml")

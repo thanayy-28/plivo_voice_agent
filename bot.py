@@ -24,6 +24,10 @@ from pipecat.workers.runner import WorkerRunner
 from pipecat.transcriptions.language import Language #for adding other languages
 from pipecat.adapters.schemas.function_schema import FunctionSchema #for call handoff
 from pipecat.services.llm_service import FunctionCallParams #also for call handoff
+from pipecat.frames.frames import EndFrame, FunctionCallResultProperties, TTSSpeakFrame 
+from pipecat.runner.utils import parse_telephony_websocket
+from pipecat.serializers.plivo import PlivoFrameSerializer
+from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
 
 load_dotenv(override=True)
 
@@ -76,9 +80,18 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
 
     async def transfer_to_human(params: FunctionCallParams):
         logger.info(">>> HANDOFF REQUESTED by caller")
-        #the actual handoff (Dial / Transfer API / MultiPartyCall) goes here
-        await params.result_callback({"status": "connecting the caller to a human agent now"})
+        await params.result_callback(
+            {"status": "transferring"},
+            properties=FunctionCallResultProperties(run_llm=False),
+        )
+        await params.llm.push_frame(
+            TTSSpeakFrame("Sure, connecting you to a person now. Please hold.")
+        )
 
+        method = os.getenv("HANDOFF_METHOD", "dial")
+        if method == "dial":
+            logger.info(">>> HANDOFF via new Dial: ending the stream so Plivo runs the Dial")
+            await worker.queue_frame(EndFrame())
     transfer_tool = FunctionSchema(
         name="transfer_to_human",
         description=(
@@ -130,12 +143,27 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
 
 
 async def bot(runner_args: RunnerArguments):
-    """Main bot entry point compatible with Pipecat Cloud."""
+    """Main bot entry point."""
+    transport_type, call_data = await parse_telephony_websocket(runner_args.websocket)
+    logger.info(f"Call ID: {call_data['call_id']}  Stream ID: {call_data['stream_id']}")
 
-    # create_transport auto-detects the telephony provider, builds the matching
-    # serializer (here the PlivoFrameSerializer, using PLIVO_AUTH_ID / PLIVO_AUTH_TOKEN)
-    # and sets add_wav_header=False, with audio in and out enabled.
-    transport = await create_transport(runner_args)
+    serializer = PlivoFrameSerializer(
+        stream_id=call_data["stream_id"],
+        call_id=call_data["call_id"],
+        auth_id=os.getenv("PLIVO_AUTH_ID"),
+        auth_token=os.getenv("PLIVO_AUTH_TOKEN"),
+        params=PlivoFrameSerializer.InputParams(auto_hang_up=False),
+    )
+
+    transport = FastAPIWebsocketTransport(
+        websocket=runner_args.websocket,
+        params=FastAPIWebsocketParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            add_wav_header=False,
+            serializer=serializer,
+        ),
+    )
 
     await run_bot(transport, runner_args.handle_sigint)
 
