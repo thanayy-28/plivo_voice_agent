@@ -33,14 +33,14 @@ from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPI
 
 load_dotenv(override=True)
 
-async def transfer_call(call_id: str):
+async def transfer_call(call_id: str, path: str = "/human"):
     """Plivo Transfer API: move the live A-leg to the XML at /human."""
     auth_id = os.getenv("PLIVO_AUTH_ID")
     auth_token = os.getenv("PLIVO_AUTH_TOKEN")
     url = f"https://api.plivo.com/v1/Account/{auth_id}/Call/{call_id}/"
     data = {
         "legs": "aleg",
-        "aleg_url": f"{os.getenv('PUBLIC_URL')}/human",
+        "aleg_url": f"{os.getenv('PUBLIC_URL')}{path}",
         "aleg_method": "POST",
     }
     logger.info(f">>> Sending Transfer API with aleg_url = {data['aleg_url']}")
@@ -48,6 +48,21 @@ async def transfer_call(call_id: str):
         
         async with session.post(url, json=data, auth=aiohttp.BasicAuth(auth_id, auth_token)) as resp:
             logger.info(f">>> Transfer API response: {resp.status} {await resp.text()}")
+            
+
+async def add_human_to_mpc(room: str):
+    """MPC API: dial the human and add them to the room as an agent."""
+    auth_id = os.getenv("PLIVO_AUTH_ID")
+    auth_token = os.getenv("PLIVO_AUTH_TOKEN")
+    url = f"https://api.plivo.com/v1/Account/{auth_id}/MultiPartyCall/name_{room}/Participant/"
+    data = {
+        "role": "agent",
+        "from": os.getenv("PLIVO_PHONE_NUMBER"),
+        "to": os.getenv("HUMAN_NUMBER"),
+    }
+    async with aiohttp.ClientSession() as session:
+        async with session.post(url, json=data, auth=aiohttp.BasicAuth(auth_id, auth_token)) as resp:
+            logger.info(f">>> MPC add participant response: {resp.status} {await resp.text()}")
 
 
 async def run_bot(transport: BaseTransport, handle_sigint: bool, call_id: str):
@@ -136,6 +151,14 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool, call_id: str):
             await transfer_call(call_id)
             logger.info(">>> Ending the stream so Plivo runs the transferred XML")
             await worker.queue_frame(EndFrame())
+        elif method == "mpc":
+            await asyncio.sleep(4)  # let "connecting you" finish playing
+            room = f"handoff-{call_id}"
+            logger.info(f">>> HANDOFF via MultiPartyCall, room {room}")
+            await transfer_call(call_id, f"/mpc?room={room}")
+            await worker.queue_frame(EndFrame())
+            await asyncio.sleep(2)  # give the customer a moment to enter the room
+            await add_human_to_mpc(room)
             
             
     transfer_tool = FunctionSchema(
