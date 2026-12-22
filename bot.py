@@ -58,8 +58,10 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         tts_settings = None
     
     instruction += (
-        " If the caller asks to speak to any actual human, "
-        "call the transfer_to_human function and inform them that the connection is in progress."
+        " Only if the caller clearly and explicitly asks to speak to a human, a person, "
+        "an agent or a representative, call the transfer_to_human function. "
+        "Never call it for greetings like hello, or for any other question. "
+        "Otherwise, just keep talking with the caller normally."
     )
 
     llm = GroqLLMService(
@@ -79,6 +81,24 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
     )   
 
     async def transfer_to_human(params: FunctionCallParams):
+        # Find what the caller actually said last
+        last_user = ""
+        for m in reversed(params.context.get_messages()):
+            if m.get("role") == "user":
+                last_user = str(m.get("content", ""))
+                break
+        logger.info(f">>> LLM wants handoff. Caller's last words: {last_user!r}")
+
+        # Safety check: only hand off if the caller really asked for a person
+        human_words = ["human", "person", "agent", "representative", "someone real",
+                       "మనిషి", "ఏజెంట్", "వ్యక్తి"]
+        if not any(w in last_user.lower() for w in human_words):
+            logger.info(">>> Handoff blocked: caller did not ask for a person")
+            await params.result_callback(
+                {"status": "not transferred - the caller did not ask for a human. Continue the conversation."}
+            )
+            return
+
         logger.info(">>> HANDOFF REQUESTED by caller")
         await params.result_callback(
             {"status": "transferring"},
@@ -95,8 +115,9 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
     transfer_tool = FunctionSchema(
         name="transfer_to_human",
         description=(
-            "Transfer the call to a human agent. Use this when the caller asks to talk to "
-            "a person, a human, an agent or a representative."
+            "Transfer the call to a human agent. Only use this when the caller's latest "
+            "message explicitly asks to talk to a person, human, agent or representative. "
+            "Do not use it for greetings or normal questions."
         ),
         properties={},
         required=[],
