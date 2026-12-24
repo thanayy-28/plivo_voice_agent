@@ -10,14 +10,20 @@ Plivo calls my phone, and when I pick up, a Pipecat bot talks to me in a bidirec
 
 The foundation of the code is from Pipecat's official Plivo outbound example, which I changed to use Groq, Koyal and the 3 handoff methods.
 
-# Languages: English and Telugu
-# Barge-in: If I talk over the bot, it stops and clears its queued audio.
+# Features:
+
+1) Languages: 
+English and Telugu
+
+2) Barge-in: 
+If I talk over the bot, it stops and clears its queued audio.
 Pipecat detects my speech and the serializer sends Plivo a clearAudio event, which then clears the bot's queued audio.
 
-# Handoff: the LLM has a transfer_to_human function. 
+3) Handoff: 
+The LLM has a transfer_to_human function. 
 A code checks if the caller actually asked for a person, then the selected handoff method executes.
 
-# Requirements:
+4) Requirements:
 1) Python 3.11+
 2) ngrok
 3) A Plivo account and a rented phone number within it
