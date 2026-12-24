@@ -24,10 +24,10 @@ The LLM has a transfer_to_human function.
 A code checks if the caller actually asked for a person, then the selected handoff method executes.
 
 4) Requirements:
-   Python 3.11+
-   ngrok
-   A Plivo account and a rented phone number within it
-   Groq and Deepgram accounts with respective API keys.
+   Python 3.11+,
+   ngrok,
+   A Plivo account and a rented phone number within it,
+   Groq and Deepgram accounts with respective API keys,
    A second phone to act as the human agent (representative).
 
 # Demo recording:
